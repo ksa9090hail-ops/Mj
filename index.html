@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>قناص حائل 3D - شعيب وطريق جبة</title>
+<style>
+  * { box-sizing: border-box; user-select: none; -webkit-user-select: none; touch-action: none; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; background: #050914; font-family: Tahoma, Arial, sans-serif; color: #f6f8fb;
+  }
+  #hudTop {
+    position: fixed; top: 10px; left: 10px; right: 160px; z-index: 20;
+    display: flex; justify-content: flex-start; align-items: flex-start; pointer-events: none;
+    gap: 8px; flex-wrap: wrap;
+  }
+  .hudCard {
+    background: rgba(11, 16, 25, 0.82); border: 1px solid rgba(255, 198, 92, 0.35);
+    border-radius: 12px; padding: 7px 11px; font-size: 12.5px; line-height: 1.45; backdrop-filter: blur(6px);
+  }
+  .hudBadge {
+    display: inline-block; margin-top: 3px; padding: 2px 8px; border-radius: 8px;
+    background: rgba(235, 152, 32, 0.24); color: #ffca6b; font-weight: bold; font-size: 11.5px;
+  }
+  #radarBox {
+    position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 20;
+    display: flex; flex-direction: column; align-items: center; gap: 3px; pointer-events: none;
+  }
+  #radarWrap {
+    position: relative; width: 102px; height: 102px; border-radius: 50%;
+    background: radial-gradient(circle, rgba(12, 38, 28, 0.92) 0%, rgba(5, 16, 12, 0.95) 100%);
+    border: 2px solid rgba(72, 255, 175, 0.55); overflow: hidden;
+  }
+  #radarCanvas { width: 100%; height: 100%; display: block; }
+  .radarDir {
+    position: absolute; top: 2px; left: 50%; transform: translateX(-50%);
+    font-size: 11px; font-weight: bold; color: #7dffbe;
+  }
+  #areaTag {
+    background: rgba(10, 15, 22, 0.88); border: 1px solid rgba(255, 200, 95, 0.45);
+    border-radius: 999px; padding: 2px 10px; font-size: 11px; color: #ffe1a6; white-space: nowrap;
+  }
+  #crosshair {
+    position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 16;
+    width: 24px; height: 24px; border: 1.5px solid rgba(255, 130, 130, 0.85); border-radius: 50%;
+    pointer-events: none;
+  }
+  #crosshair::before, #crosshair::after {
+    content: ""; position: absolute; background: rgba(255, 130, 130, 0.85);
+  }
+  #crosshair::before { top: 50%; left: -5px; right: -5px; height: 1.5px; transform: translateY(-50%); }
+  #crosshair::after { left: 50%; top: -5px; bottom: -5px; width: 1.5px; transform: translateX(-50%); }
+  #scopeOverlay {
+    position: fixed; inset: 0; z-index: 15; pointer-events: none; display: none;
+    background: radial-gradient(circle, transparent 25%, rgba(0,0,0,0.92) 34%, #000 100%);
+  }
+  #scopeOverlay::before, #scopeOverlay::after {
+    content: ""; position: absolute; background: rgba(120, 255, 175, 0.72);
+  }
+  #scopeOverlay::before { top: 50%; left: 0; right: 0; height: 1px; }
+  #scopeOverlay::after { left: 50%; top: 0; bottom: 0; width: 1px; }
+  #steerClassic { position: fixed; bottom: 18px; left: 16px; z-index: 25; display: flex; gap: 10px; }
+  #pedalClassic { position: fixed; bottom: 18px; right: 16px; z-index: 25; display: flex; gap: 10px; align-items: flex-end; }
+  #sideMenu { position: fixed; right: 14px; top: 10px; z-index: 26; display: flex; flex-direction: column; gap: 5px; align-items: flex-end; }
+  #firePad { position: fixed; right: 16px; bottom: 102px; z-index: 25; display: flex; gap: 8px; align-items: center; }
+  #pickupPrompt { position: fixed; bottom: 166px; left: 50%; transform: translateX(-50%); z-index: 32; display: none; pointer-events: auto; }
+  .btn {
+    min-width: 68px; height: 38px; padding: 0 10px;
+    border-radius: 10px; border: 1.5px solid rgba(255, 198, 92, 0.5);
+    background: rgba(14, 19, 28, 0.88); color: #ffe5ad; font-size: 12px; font-weight: bold;
+    display: flex; align-items: center; justify-content: center; cursor: pointer;
+  }
+  .btn:active, .btn.active { background: rgba(240, 165, 38, 0.95); color: #090c12; transform: scale(0.96); }
+  .btn-steer { width: 70px; height: 62px; font-size: 22px; border-radius: 15px; }
+  .btn-gas { width: 66px; height: 76px; border-radius: 13px; border-color: rgba(74, 222, 128, 0.82); color: #86efac; font-size: 13px; }
+  .btn-brake { width: 66px; height: 60px; border-radius: 13px; border-color: rgba(248, 113, 113, 0.78); color: #fca5a5; font-size: 11.5px; text-align: center; }
+  .btn-fire { min-width: 82px; height: 48px; border-radius: 13px; background: rgba(185, 28, 28, 0.94); border-color: rgba(254, 202, 202, 0.78); color: #fff; font-size: 14px; }
+  .btn-pickup { background: rgba(22, 163, 74, 0.95); border-color: #bbf7d0; color: #fff; height: 46px; padding: 0 18px; font-size: 14px; border-radius: 14px; }
+  #msg {
+    position: fixed; top: 136px; left: 50%; transform: translateX(-50%); z-index: 30;
+    background: rgba(8, 12, 20, 0.92); border: 1px solid rgba(255, 205, 105, 0.55);
+    color: #ffe7b3; padding: 6px 14px; border-radius: 10px; font-size: 12.5px; display: none; pointer-events: none;
+  }
+</style>
+</head>
+<body>
+<div id="hudTop">
+  <div class="hudCard">
+    <div>النقاط: <b id="scoreEl">0</b> | الصيد: <b id="huntEl">0</b></div>
+    <div>الطلقات: <b id="ammoEl">10/10</b> | <b id="playerStateEl">داخل الموتر</b></div>
+    <span class="hudBadge" id="modeBadge">شوزن</span>
+    <span class="hudBadge" id="carBadge">جاري التحميل...</span>
+  </div>
+  <div class="hudCard">
+    <div>السرعة: <b id="speedEl">0</b> كم/س</div>
+    <div>الدبل: <b id="diffEl">2H</b></div>
+    <div id="stuckEl" style="color:#ffb84d"></div>
+  </div>
+</div>
+
+<div id="radarBox">
+  <div id="radarWrap">
+    <span class="radarDir">ش</span>
+    <canvas id="radarCanvas" width="102" height="102"></canvas>
+  </div>
+  <div id="areaTag">شعيب حائل</div>
+</div>
+
+<div id="crosshair"></div>
+<div id="scopeOverlay"></div>
+<div id="msg"></div>
+
+<div id="pickupPrompt">
+  <button class="btn btn-pickup" id="btnPickup">التقاط الصيدة</button>
+</div>
+
+<div id="sideMenu">
+  <button class="btn" id="btnTime">الوقت</button>
+  <button class="btn" id="btnDiff">دبل</button>
+  <button class="btn" id="btnWinch">ونش</button>
+  <button class="btn" id="btnReload">تعبئة</button>
+  <button class="btn" id="btnMode">تبديل</button>
+  <button class="btn" id="btnExitCar">نزول / ركوب</button>
+  <button class="btn" id="btnSound">الصوت</button>
+</div>
+
+<div id="firePad">
+  <button class="btn" id="btnScope">منظار</button>
+  <button class="btn btn-fire" id="btnFire">إطلاق</button>
+</div>
+
+<div id="steerClassic">
+  <button class="btn btn-steer" id="btnLeft">◀</button>
+  <button class="btn btn-steer" id="btnRight">▶</button>
+</div>
+
+<div id="pedalClassic">
+  <button class="btn btn-brake" id="btnRev">فرامل /<br>ريوس</button>
+  <button class="btn btn-gas" id="btnGas">بنزين</button>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+const scene = new THREE.Scene();
+let isNight = true;
+const nightColor = new THREE.Color(0x060b16);
+const dayColor = new THREE.Color(0x83aad9);
+scene.background = nightColor.clone();
+scene.fog = new THREE.FogExp2(0x0a1324, 0.0023);
+
+const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.2, 900);
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+
+const hemiLight = new THREE.HemisphereLight(0x527cc2, 0x3b2a1b, 1.05);
+scene.add(hemiLight);
+const dirLight = new THREE.DirectionalLight(0xa6c8ff, 1.1);
+dirLight.position.set(90, 140, -70);
+dirLight.castShadow = true;
+scene.add(dirLight);
+
+const starCount = 1500;
+const starPos = new Float32Array(starCount * 3);
+for (let i = 0; i < starCount; i++) {
+  const theta = Math.random() * Math.PI * 2;
+  const phi = Math.random() * Math.PI * 0.46;
+  const r = 420 + Math.random() * 90;
+  starPos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+  starPos[i * 3 + 1] = r * Math.cos(phi) + 20;
+  starPos[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+}
+const starGeo = new THREE.BufferGeometry();
+starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xeef5ff, size: 1.6, transparent: true, opacity: 0.9 }));
+scene.add(stars);
+
+function jobbahRoadX(z) { return Math.sin(z * 0.0045) * 85; }
+function groundHeight(x, z) {
+  const roadDist = Math.abs(x - jobbahRoadX(z));
+  const roadFlatten = Math.exp(-Math.pow(roadDist / 16, 2));
+  const wadiCenter = Math.sin(z * 0.008) * 55 - 120;
+  const wadiDist = Math.abs(x - wadiCenter);
+  const wadiCarve = -Math.exp(-Math.pow(wadiDist / 58, 2)) * 6.5;
+  const bankRidge = Math.exp(-Math.pow((wadiDist - 88) / 36, 2)) * 7.5;
+  const hills = Math.max(0, 1 - Math.hypot(x - 360, z + 260) / 220) * 34;
+  const undulation = (Math.sin(x * 0.015) * Math.cos(z * 0.015) * 2.2) * (1 - roadFlatten * 0.85);
+  return THREE.MathUtils.lerp(wadiCarve + bankRidge + hills + undulation, -1.2, roadFlatten * 0.92);
+}
+
+const terrainSize = 1400, terrainSegs = 135;
+const groundGeo = new THREE.PlaneGeometry(terrainSize, terrainSize, terrainSegs, terrainSegs);
+groundGeo.rotateX(-Math.PI / 2);
+const gPos = groundGeo.attributes.position;
+const gColors = new Float32Array(gPos.count * 3);
+groundGeo.setAttribute('color', new THREE.BufferAttribute(gColors, 3));
+const cWadiBed = new THREE.Color(0x4b3f31), cAsphalt = new THREE.Color(0x2d3138), cEdge = new THREE.Color(0x9a886c), cRock = new THREE.Color(0x5a4c42);
+let lastGridX = 999999, lastGridZ = 999999;
+function updateTerrainAround(cx, cz) {
+  const snap = 40, gx = Math.round(cx / snap) * snap, gz = Math.round(cz / snap) * snap;
+  if (gx === lastGridX && gz === lastGridZ) return;
+  lastGridX = gx; lastGridZ = gz;
+  ground.position.set(gx, 0, gz);
+  for (let i = 0; i < gPos.count; i++) {
+    const wx = gPos.getX(i) + gx, wz = gPos.getZ(i) + gz, h = groundHeight(wx, wz);
+    gPos.setY(i, h);
+    const roadDist = Math.abs(wx - jobbahRoadX(wz));
+    let col = roadDist < 7.2 ? cAsphalt : roadDist < 9.5 ? new THREE.Color(0xd8d2c5) : h > 10 ? cRock : h < -3.2 ? cWadiBed : cWadiBed.clone().lerp(cEdge, THREE.MathUtils.clamp((h + 3.2) / 13, 0, 1));
+    gColors[i * 3] = col.r; gColors[i * 3 + 1] = col.g; gColors[i * 3 + 2] = col.b;
+  }
+  gPos.needsUpdate = true; groundGeo.attributes.color.needsUpdate = true; groundGeo.computeVertexNormals();
+}
+const ground = new THREE.Mesh(groundGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0.04 }));
+ground.receiveShadow = true;
+scene.add(ground);
+updateTerrainAround(0, 0);
+
+const postMat = new THREE.MeshStandardMaterial({ color: 0x9ca3af, metalness: 0.6, roughness: 0.4 });
+const boardMat = new THREE.MeshStandardMaterial({ color: 0x14532d, roughness: 0.5 });
+const roadSigns = [];
+for (let k = -4; k <= 4; k++) {
+  const sz = k * 140, sx = jobbahRoadX(sz) + 9.2, sg = new THREE.Group();
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 3.2, 8), postMat); post.position.y = 1.6;
+  const board = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.72, 0.12), boardMat); board.position.y = 2.9;
+  sg.add(post, board); sg.position.set(sx, groundHeight(sx, sz), sz);
+  scene.add(sg); roadSigns.push(sg);
+}
+
+const props = [];
+const rockGeo = new THREE.DodecahedronGeometry(2.5, 1);
+const rockMat = new THREE.MeshStandardMaterial({ color: 0x4b3f36, roughness: 0.95 });
+const trunkMat = new THREE.MeshStandardMaterial({ color: 0x3b2818, roughness: 0.9 });
+const leafMat = new THREE.MeshStandardMaterial({ color: 0x385229, roughness: 0.88 });
+function createTalhTree() {
+  const g = new THREE.Group();
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.32, 2.5, 7), trunkMat); trunk.position.y = 1.25;
+  const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(2.1, 1), leafMat); crown.scale.set(1.55, 0.58, 1.55); crown.position.y = 2.75;
+  g.add(trunk, crown); return g;
+}
+for (let i = 0; i < 110; i++) {
+  const isTree = i % 2 === 0;
+  const obj = isTree ? createTalhTree() : new THREE.Mesh(rockGeo, rockMat);
+  const a = Math.random() * Math.PI * 2, d = 28 + Math.random() * 430;
+  let px = Math.cos(a) * d, pz = Math.sin(a) * d;
+  if (Math.abs(px - jobbahRoadX(pz)) < 14) px += 24;
+  if (!isTree) { const s = 0.7 + Math.random() * 3.0; obj.scale.set(s, s * 0.65, s); obj.rotation.set(Math.random() * 2, Math.random() * 2, Math.random() * 2); }
+  obj.position.set(px, groundHeight(px, pz), pz); obj.castShadow = true; obj.receiveShadow = true;
+  scene.add(obj); props.push(obj);
+}
+
+const vehicle = new THREE.Group();
+scene.add(vehicle);
+
+const beam = new THREE.SpotLight(0xffebb0, 30, 165, Math.PI / 4, 0.62, 1.12);
+beam.position.set(0, 1.3, 2.25);
+const beamTarget = new THREE.Object3D(); beamTarget.position.set(0, -1.2, 52);
+vehicle.add(beamTarget); beam.target = beamTarget; beam.castShadow = true; vehicle.add(beam);
+
+let carHolder = new THREE.Group();
+vehicle.add(carHolder);
+
+function showMsg(text) {
+  const el = document.getElementById('msg');
+  el.textContent = text; el.style.display = 'block';
+  clearTimeout(showMsg._t);
+  showMsg._t = setTimeout(() => { el.style.display = 'none'; }, 1800);
+}
+
+new GLTFLoader().load('./toyota_land_cruiser.glb', (gltf) => {
+  const model = gltf.scene;
+  model.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  const box = new THREE.Box3().setFromObject(model);
+  const size = new THREE.Vector3(); box.getSize(size);
+  const scaleFactor = size.z > 0.01 ? 4.6 / size.z : 1;
+  model.scale.setScalar(scaleFactor);
+  box.setFromObject(model);
+  model.position.y -= box.min.y;
+  carHolder.clear();
+  carHolder.add(model);
+  document.getElementById('carBadge').textContent = 'toyota_land_cruiser.glb';
+  showMsg('تم تحميل سيارتك بنجاح');
+}, undefined, () => {
+  document.getElementById('carBadge').textContent = 'ملف GLB غير موجود';
+  showMsg('تأكد من وجود toyota_land_cruiser.glb بجانب index.html');
+});
+
+const hunter = new THREE.Group();
+const hunterBody = new THREE.Mesh(new THREE.CapsuleGeometry(0.32, 0.95, 6, 10), new THREE.MeshStandardMaterial({ color: 0xe5e7eb, roughness: 0.7 }));
+hunterBody.position.y = 1.05;
+const hunterHead = new THREE.Mesh(new THREE.SphereGeometry(0.26, 10, 10), new THREE.MeshStandardMaterial({ color: 0xd9a074, roughness: 0.8 }));
+hunterHead.position.y = 1.78;
+hunter.add(hunterBody, hunterHead); hunter.visible = false; scene.add(hunter);
+
+const preyTypes = [
+  { name: 'غزال ريم', points: 250, speed: 6.2, color: 0xd4a373, scale: [0.95, 1.15, 1.75], radarColor: '#ffbe4d' },
+  { name: 'حبارى', points: 180, speed: 4.5, color: 0x9c8265, scale: [0.65, 0.62, 0.95], radarColor: '#7dd3fc' },
+  { name: 'أرنب بري', points: 120, speed: 5.4, color: 0xb09880, scale: [0.45, 0.45, 0.68], radarColor: '#a7f3d0' },
+  { name: 'ضب', points: 100, speed: 2.2, color: 0x7c744c, scale: [0.55, 0.28, 1.1], radarColor: '#fde047' }
+];
+const preyList = [];
+function createPreyMesh(type) {
+  const g = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({ color: type.color, roughness: 0.85 });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(type.scale[0], type.scale[1], type.scale[2]), mat); body.position.y = type.scale[1] * 0.55; body.castShadow = true;
+  const head = new THREE.Mesh(new THREE.BoxGeometry(type.scale[0] * 0.55, type.scale[1] * 0.55, type.scale[2] * 0.35), mat); head.position.set(0, type.scale[1] * 1.05, type.scale[2] * 0.48);
+  g.add(body, head); return g;
+}
+function spawnPrey() {
+  const type = preyTypes[Math.floor(Math.random() * preyTypes.length)];
+  const g = createPreyMesh(type);
+  const angle = Math.random() * Math.PI * 2, dist = 95 + Math.random() * 240;
+  const x = vehicle.position.x + Math.cos(angle) * dist, z = vehicle.position.z + Math.sin(angle) * dist;
+  g.position.set(x, groundHeight(x, z), z);
+  g.userData = { type, heading: Math.random() * Math.PI * 2, timer: 0, dead: false };
+  scene.add(g); preyList.push(g);
+}
+for (let i = 0; i < 6; i++) spawnPrey();
+
+let soundEnabled = true, audioCtx = null;
+function playTone(freq, duration, type = 'triangle') {
+  if (!soundEnabled) return;
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+    osc.type = type; osc.frequency.value = freq; gain.gain.value = 0.08;
+    osc.connect(gain); gain.connect(audioCtx.destination);
+    osc.start(); osc.stop(audioCtx.currentTime + duration);
+  } catch (_) {}
+}
+
+const modes = ['شوزن', 'قناص']; let modeIdx = 0;
+const diffModes = ['2H', '4H', '4L']; let diffIdx = 0;
+let maxAmmo = 10, ammo = 10, score = 0, hunts = 0, speed = 0, heading = 0, steer = 0;
+let scoped = false, stuckTimer = 0, onFoot = false, footX = 0, footZ = 0, footHeading = 0, nearestDeadPreyIdx = -1;
+const input = { left: false, right: false, gas: false, rev: false };
+function updateAmmoHUD() { document.getElementById('ammoEl').textContent = `${ammo}/${maxAmmo}`; }
+
+function bindHold(id, key) {
+  const el = document.getElementById(id);
+  const on = (e) => { e.preventDefault(); input[key] = true; el.classList.add('active'); };
+  const off = (e) => { e.preventDefault(); input[key] = false; el.classList.remove('active'); };
+  el.addEventListener('pointerdown', on); el.addEventListener('pointerup', off); el.addEventListener('pointerleave', off); el.addEventListener('pointercancel', off);
+}
+bindHold('btnLeft', 'left'); bindHold('btnRight', 'right'); bindHold('btnGas', 'gas'); bindHold('btnRev', 'rev');
+
+function toggleFoot() {
+  if (!onFoot) {
+    onFoot = true; speed = 0;
+    footX = vehicle.position.x - Math.sin(heading) * 3.1; footZ = vehicle.position.z - Math.cos(heading) * 3.1; footHeading = heading;
+    hunter.position.set(footX, groundHeight(footX, footZ), footZ); hunter.rotation.y = footHeading; hunter.visible = true;
+    document.getElementById('playerStateEl').textContent = 'مترجل'; showMsg('نزلت من الموتر');
+  } else {
+    onFoot = false; hunter.visible = false; document.getElementById('playerStateEl').textContent = 'داخل الموتر'; showMsg('ركبت الموتر');
+  }
+}
+function collectPrey(idx) {
+  if (idx < 0 || idx >= preyList.length) return;
+  const p = preyList[idx], caught = p.userData.type;
+  scene.remove(p); preyList.splice(idx, 1);
+  hunts++; score += caught.points;
+  document.getElementById('huntEl').textContent = hunts; document.getElementById('scoreEl').textContent = score;
+  document.getElementById('pickupPrompt').style.display = 'none';
+  playTone(540, 0.14, 'sine'); showMsg(`تم التقاط ${caught.name} (+${caught.points})`);
+  setTimeout(spawnPrey, 4500);
+}
+function fireShot() {
+  if (ammo <= 0) { showMsg('الطلقات منتهية'); return; }
+  ammo--; updateAmmoHUD(); playTone(modeIdx === 0 ? 130 : 210, 0.12, 'sawtooth');
+  const origin = onFoot ? new THREE.Vector3(footX, 0, footZ) : vehicle.position;
+  const aimHeading = onFoot ? footHeading : heading;
+  const dir = new THREE.Vector3(Math.sin(aimHeading), 0, Math.cos(aimHeading));
+  const threshold = modeIdx === 0 ? 0.945 : 0.986, maxRange = modeIdx === 0 ? 110 : 220;
+  let hitIdx = -1, bestDist = maxRange;
+  preyList.forEach((p, i) => {
+    if (p.userData.dead) return;
+    const toP = p.position.clone().sub(origin); toP.y = 0; const dist = toP.length();
+    if (dist < bestDist) { toP.normalize(); if (toP.dot(dir) > threshold) { bestDist = dist; hitIdx = i; } }
+  });
+  if (hitIdx !== -1) {
+    const target = preyList[hitIdx]; target.userData.dead = true; target.rotation.z = Math.PI / 2;
+    target.position.y = groundHeight(target.position.x, target.position.z) + 0.25;
+    showMsg(`صبت ${target.userData.type.name}!`);
+  }
+}
+
+document.getElementById('btnFire').addEventListener('pointerdown', (e) => { e.preventDefault(); fireShot(); });
+document.getElementById('btnPickup').addEventListener('pointerdown', (e) => { e.preventDefault(); collectPrey(nearestDeadPreyIdx); });
+document.getElementById('btnExitCar').addEventListener('pointerdown', (e) => { e.preventDefault(); toggleFoot(); });
+document.getElementById('btnReload').addEventListener('pointerdown', (e) => { e.preventDefault(); ammo = maxAmmo; updateAmmoHUD(); showMsg('تمت التعبئة'); });
+document.getElementById('btnMode').addEventListener('pointerdown', (e) => {
+  e.preventDefault(); modeIdx = (modeIdx + 1) % modes.length; maxAmmo = modeIdx === 0 ? 10 : 5; ammo = maxAmmo;
+  document.getElementById('modeBadge').textContent = modes[modeIdx]; updateAmmoHUD(); showMsg('السلاح: ' + modes[modeIdx]);
+});
+document.getElementById('btnScope').addEventListener('pointerdown', (e) => {
+  e.preventDefault(); scoped = !scoped; document.getElementById('scopeOverlay').style.display = scoped ? 'block' : 'none';
+  camera.fov = scoped ? 23 : 58; camera.updateProjectionMatrix();
+});
+document.getElementById('btnDiff').addEventListener('pointerdown', (e) => {
+  e.preventDefault(); diffIdx = (diffIdx + 1) % diffModes.length; document.getElementById('diffEl').textContent = diffModes[diffIdx]; showMsg('الدبل: ' + diffModes[diffIdx]);
+});
+document.getElementById('btnWinch').addEventListener('pointerdown', (e) => {
+  e.preventDefault(); stuckTimer = 0; speed = 5; vehicle.position.y = groundHeight(vehicle.position.x, vehicle.position.z); showMsg('تم السحب بالونش');
+});
+document.getElementById('btnTime').addEventListener('pointerdown', (e) => {
+  e.preventDefault(); isNight = !isNight;
+  scene.background.copy(isNight ? nightColor : dayColor);
+  scene.fog.color.copy(isNight ? new THREE.Color(0x0a1324) : new THREE.Color(0x8eb4de));
+  stars.visible = isNight; hemiLight.intensity = isNight ? 1.05 : 1.55; dirLight.intensity = isNight ? 1.1 : 1.7; beam.intensity = isNight ? 30 : 4;
+  showMsg(isNight ? 'الوقت: ليل' : 'الوقت: نهار');
+});
+document.getElementById('btnSound').addEventListener('pointerdown', (e) => { e.preventDefault(); soundEnabled = !soundEnabled; showMsg(soundEnabled ? 'الصوت: شغال' : 'الصوت: مكتوم'); });
+
+function updateAreaName(refX, refZ) {
+  let area = 'شعيب حائل';
+  if (Math.abs(refX - jobbahRoadX(refZ)) < 16) area = 'طريق جبة';
+  else if (Math.hypot(refX - 360, refZ + 260) < 200) area = 'ضلعان الشعيب';
+  document.getElementById('areaTag').textContent = area;
+}
+
+const radarCtx = document.getElementById('radarCanvas').getContext('2d');
+function drawRadar(refX, refZ, refHeading) {
+  radarCtx.clearRect(0, 0, 102, 102);
+  radarCtx.strokeStyle = 'rgba(72,255,175,0.28)'; radarCtx.beginPath(); radarCtx.arc(51, 51, 24, 0, Math.PI * 2); radarCtx.stroke();
+  radarCtx.fillStyle = '#48ffaf'; radarCtx.fillRect(49, 49, 4, 4);
+  const cos = Math.cos(-refHeading), sin = Math.sin(-refHeading);
+  for (const p of preyList) {
+    const dx = (p.position.x - refX) * 0.16, dz = (p.position.z - refZ) * 0.16;
+    const rx = dx * cos - dz * sin, rz = dx * sin + dz * cos;
+    if (Math.hypot(rx, rz) < 46) { radarCtx.fillStyle = p.userData.dead ? '#ef4444' : p.userData.type.radarColor; radarCtx.fillRect(51 + rx - 2.3, 51 - rz - 2.3, 4.6, 4.6); }
+  }
+}
+
+const clock = new THREE.Clock();
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  if (!onFoot) {
+    const diff = diffModes[diffIdx];
+    const slope = groundHeight(vehicle.position.x + Math.sin(heading) * 2.2, vehicle.position.z + Math.cos(heading) * 2.2) - groundHeight(vehicle.position.x, vehicle.position.z);
+    let grip = slope > 0.42 && diff === '2H' ? (stuckTimer += dt, 0.42) : diff === '4L' ? (stuckTimer = Math.max(0, stuckTimer - dt), 1.25) : (stuckTimer = Math.max(0, stuckTimer - dt * 0.5), 1.0);
+    const maxSpeed = diff === '4L' ? 18 : diff === '4H' ? 28 : 42, accel = (diff === '4L' ? 22 : 18) * grip;
+    if (input.gas) speed = Math.min(maxSpeed, speed + accel * dt);
+    else if (input.rev) speed = Math.max(-13, speed - accel * dt);
+    else speed *= Math.pow(0.24, dt);
+    const targetSteer = (input.left ? 1 : 0) - (input.right ? 1 : 0);
+    steer += (targetSteer - steer) * Math.min(1, dt * 8.5);
+    if (Math.abs(speed) > 0.35) heading += steer * (speed >= 0 ? 1 : -1) * 1.38 * dt;
+    vehicle.position.x += Math.sin(heading) * speed * dt; vehicle.position.z += Math.cos(heading) * speed * dt;
+    vehicle.position.y += (groundHeight(vehicle.position.x, vehicle.position.z) - vehicle.position.y) * Math.min(1, dt * 12);
+    vehicle.rotation.y = heading;
+  } else {
+    footHeading += ((input.left ? 1 : 0) - (input.right ? 1 : 0)) * 2.1 * dt;
+    const move = (input.gas ? 1 : 0) - (input.rev ? 0.65 : 0);
+    footX += Math.sin(footHeading) * move * 6.2 * dt; footZ += Math.cos(footHeading) * move * 6.2 * dt;
+    hunter.position.set(footX, groundHeight(footX, footZ), footZ); hunter.rotation.y = footHeading;
+  }
+  const refX = onFoot ? footX : vehicle.position.x, refZ = onFoot ? footZ : vehicle.position.z, refHeading = onFoot ? footHeading : heading;
+  updateTerrainAround(refX, refZ); updateAreaName(refX, refZ);
+  roadSigns.forEach((sg, idx) => { const baseZ = Math.round(refZ / 140) * 140 + (idx - 4) * 140, sx = jobbahRoadX(baseZ) + 9.2; sg.position.set(sx, groundHeight(sx, baseZ), baseZ); });
+  for (const obj of props) {
+    if (Math.hypot(obj.position.x - refX, obj.position.z - refZ) > 460) {
+      const a = Math.random() * Math.PI * 2, d = 340 + Math.random() * 110;
+      let nx = refX + Math.cos(a) * d; const nz = refZ + Math.sin(a) * d;
+      if (Math.abs(nx - jobbahRoadX(nz)) < 14) nx += 24;
+      obj.position.set(nx, groundHeight(nx, nz), nz);
+    }
+  }
+  nearestDeadPreyIdx = -1; let nearestDist = 9.5;
+  for (let i = 0; i < preyList.length; i++) {
+    const p = preyList[i];
+    if (!p.userData.dead) {
+      p.userData.timer -= dt;
+      if (p.userData.timer <= 0) { p.userData.heading += (Math.random() - 0.5) * 1.9; p.userData.timer = 1.6 + Math.random() * 2.5; }
+      p.position.x += Math.sin(p.userData.heading) * p.userData.type.speed * dt;
+      p.position.z += Math.cos(p.userData.heading) * p.userData.type.speed * dt;
+      p.position.y = groundHeight(p.position.x, p.position.z); p.rotation.y = p.userData.heading;
+    } else {
+      const dist = Math.hypot(p.position.x - refX, p.position.z - refZ);
+      if (dist < nearestDist) { nearestDist = dist; nearestDeadPreyIdx = i; }
+    }
+  }
+  document.getElementById('pickupPrompt').style.display = nearestDeadPreyIdx !== -1 ? 'block' : 'none';
+  const dist = scoped ? 2.2 : (onFoot ? 5.6 : 9.4), height = scoped ? 2.5 : (onFoot ? 2.8 : 4.5);
+  camera.position.lerp(new THREE.Vector3(refX - Math.sin(refHeading) * dist, groundHeight(refX, refZ) + height, refZ - Math.cos(refHeading) * dist), Math.min(1, dt * 7));
+  camera.lookAt(refX + Math.sin(refHeading) * 12, groundHeight(refX, refZ) + 1.4, refZ + Math.cos(refHeading) * 12);
+  document.getElementById('speedEl').textContent = onFoot ? (input.gas ? 22 : 0) : Math.round(Math.abs(speed) * 3.6);
+  document.getElementById('stuckEl').textContent = stuckTimer > 1.5 ? 'تغريز! استخدم الونش أو الدبل' : '';
+  drawRadar(refX, refZ, refHeading); renderer.render(scene, camera);
+}
+animate();
+window.addEventListener('resize', () => { camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); });
+</script>
+</body>
+</html>
